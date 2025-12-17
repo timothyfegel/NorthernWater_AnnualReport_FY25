@@ -1,0 +1,582 @@
+---
+title: "Annual Report to Northern Water for Kaufman Creek Monitoring"
+author: "Tim Fegel"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+The 2020 East Troublesome fire burned nearly 200,000 acres of high elevation forest and alpine vegetation, affecting the water sources and storage and supply infrastructure on both sides of the continental divide. Colorado’s high elevation watersheds are sensitive to chronic elevated nutrient supply with the result that short and long-term nutrient, carbon and metal inputs from post-fire ash, char, and eroded sediment have the potential to exacerbate water quality concerns in storage reservoirs and streams. Specifically, elevated nutrients may include both particulate and dissolved forms that move via surface runoff and subsurface flow paths, respectively. Though runoff abates as understory plants repopulate burned areas, reduction of subsurface nutrient losses depends on uptake and retention by vegetation and can persist for many years.
+
+Process-based restoration ('PBR') is an approach that leverages wooden structures that mimic beaver activity and log jams to promote overall floodplain complexity. This is achieved through sediment storage, reconnecting streams to floodplains, and enhancing riparian and aquatic habitat. In general, the structures rely on wooden posts, branches and logs to create stream channel spanning, single bank-attached and floodplain roughness structures. Storage of sediment, organic matter, nutrients and water around the physical structures create biogeochemical hotspots for microbial and plant transformation and uptake of nutrients within floodplains and stream networks.
+
+Though PBR structures have become a common tool for managing stream and floodplain habitat and ecosystem function (Wheaton et al., 2019), their utility for addressing post-fire watershed concerns is largely untested. Post-fire sediment pulses are mitigated by natural wood jams and in stream channels with high spatial complexity (Wohl et al., 2022), and we anticipate that built wooden structures have the potential to create similar conditions and benefits. Following the 2020 fire year, the Arapaho-Roosevelt National Forest approved implementation of numerous PBR projects, including a floodplain restoration project in Kaufmann Creek drainage in Fall 2024. The array of new projects allows an opportunity to advance understanding of PBR structures across a range of wildfire and watershed conditions. Specifically, this will help land managers and water providers refine expectations regarding changes in groundwater table dynamics, stream nutrient retention and processing, sediment and C storage, and vegetation and aquatic habitat responses and will guide design improvements and long-term effects monitoring.
+
+This report summarizes the Rocky Mountain Research Station’s findings from the past year of monitoring at the Kaufman Creek Restoration Site and highlights implications for downstream water supply. Using a combination of in-stream sensor data and manual discharge measurements, we developed continuous discharge records for the May–October field season. These discharge records were then paired with laboratory analyses of discrete water samples to estimate continuous fluxes and seasonal loads of key chemical constituents.
+
+For water utility providers, these results offer an early assessment of how the restored meadow and reconnected floodplain are influencing downstream water quality—particularly with respect to carbon, nutrients, and mineral-associated ions that affect treatment processes and source-water reliability.
+
+```{r setup, include=FALSE, echo=FALSE,warning=FALSE, message=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(data.table)
+library(dplyr)
+library(tidyr)
+library(readr)
+library(lubridate)
+library(stringr)
+library(zoo)
+library(knitr)
+library(kableExtra)
+rm(list = ls())
+source("setup.R")
+setwd('G:/My Drive/Fegel/R Projects/Stream Sensors')
+```
+
+The following code imports data, sets proper datetime structure, calculates water density, converts hobo pressure values to water depths.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+sensorstage_below <- read_csv("Discharge/KAUF_BELOW_HOBO.csv")
+manualq_below<-read_csv("Discharge/KAUF_BELOW_MANUAL_DISCHARGE.csv")
+
+sensorstage_above <- read_csv("Discharge/KAUF_ABOVE_HOBO.csv")
+manualq_above<-read_csv("Discharge/KAUF_ABOVE_MANUAL_DISCHARGE.csv")
+
+
+setDT(sensorstage_below)
+setDT(sensorstage_above)
+
+# 3. Water density (rho) based on temperature (Celsius)
+sensorstage_below[, rho_kg_per_m3 := ((-4e-7)*(Celsius^4) +
+                      (7e-5)*(Celsius^3) +
+                      (-8.6e-3)*(Celsius^2) +
+                      (6.48e-2)*Celsius +
+                      999.84)]
+sensorstage_above[, rho_kg_per_m3 := ((-4e-7)*(Celsius^4) +
+                      (7e-5)*(Celsius^3) +
+                      (-8.6e-3)*(Celsius^2) +
+                      (6.48e-2)*Celsius +
+                      999.84)]
+
+# 4. Relative water height (m)
+sensorstage_below[, h_m := (1e3 * (Well_Abs_kPa - Air_Abs_kPa)) / (rho_kg_per_m3 * 9.81)]
+sensorstage_above[, h_m := (1e3 * (Well_Abs_kPa - Air_Abs_kPa)) / (rho_kg_per_m3 * 9.81)]
+# 5. Filter out values less than 0 and missing values (and keep the result)
+
+
+write_csv(sensorstage_below, "Discharge/KAUF_BELOW_SENSORSTAGE.csv")
+write_csv(sensorstage_above, "Discharge/KAUF_ABOVE_SENSORSTAGE.csv")
+```
+
+Then the next section of code merges the manual measurements of discharge and the stage data from Hobo Instream Sensor
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+manualq_below$DT <- as.POSIXct(manualq_below$DT)
+sensorstage_below$DT  <- as.POSIXct(sensorstage_below$DT)
+manualq_above$DT <- as.POSIXct(manualq_above$DT)
+sensorstage_above$DT  <- as.POSIXct(sensorstage_above$DT)
+
+paired_below <- manualq_below %>%
+  left_join(sensorstage_below, by = "DT")   
+paired_above <- manualq_above %>%
+  left_join(sensorstage_above, by = "DT")   
+
+
+```
+
+The following two plots are the manual measurements of discharge and their monitored stage height at that discharge.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+library(ggplot2)
+
+# Below site
+ggplot(paired_below, aes(x = STAGE, y = Q)) +
+  geom_point(alpha = 0.8) +
+  theme_bw(base_size = 14) +
+  theme(
+    panel.grid = element_blank(),
+    plot.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold")
+  ) +
+  labs(
+    title = "Stage–Discharge Relationship: Below Site",
+    x = "Stage (m)",
+    y = expression(Discharge~(m^3/s))
+  )
+
+# Above site
+ggplot(paired_above, aes(x = STAGE, y = Q)) +
+  geom_point(alpha = 0.8) +
+  theme_bw(base_size = 14) +
+  theme(
+    panel.grid = element_blank(),
+    plot.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold")
+  ) +
+  labs(
+    title = "Stage–Discharge Relationship: Above Site",
+    x = "Stage (m)",
+    y = expression(Discharge~(m^3/s))
+  )
+
+```
+
+A rating curve is created for each site using a power model fitting. This rating curve will allow us to fit discharge numbers to the water level heights we calculated earlier.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+rating_model_below <- nls(
+  Q ~ a * (STAGE - h0)^b,
+  data = paired_below,
+  start = list(a = 1, h0 = 0, b = 1)
+)
+
+rating_model_above <- nls(
+  Q ~ a * (STAGE - h0)^b,
+  data = paired_above,
+  start = list(a = 1, h0 = 0, b = 1)
+)
+
+```
+
+
+The following plots visualize the rating curve model ontop of the manual measurements and show the fit of the model to the data.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+coef_below <- coef(rating_model_below)
+
+pred_below <- predict(rating_model_below)
+
+r2_below <- 1 - sum((paired_below$Q - pred_below)^2) /
+                sum((paired_below$Q - mean(paired_below$Q))^2)
+
+coef_above <- coef(rating_model_above)
+pred_above <- predict(rating_model_above)
+r2_above <- 1 - sum((paired_above$Q - pred_above)^2) /
+                sum((paired_above$Q - mean(paired_above$Q))^2)
+
+ggplot(paired_below, aes(x = STAGE, y = Q)) +
+  geom_point(size = 2, alpha = 0.8, color = "black") +
+  stat_smooth(
+    method = "nls",
+    formula = y ~ a * (x - h0)^b,
+    method.args = list(start = list(a = 1, h0 = 0, b = 1)),
+    se = FALSE,
+    color = "steelblue",
+    linewidth = 1.2
+  ) +
+  annotate("text",
+           x = min(paired_below$STAGE),
+           y = max(paired_below$Q),
+           hjust = 0,
+           vjust = 1,
+           label = paste0(
+             "a = ", round(coef_below["a"], 3), "\n",
+             "h0 = ", round(coef_below["h0"], 3), "\n",
+             "b = ", round(coef_below["b"], 3), "\n",
+             "R² = ", round(r2_below, 3)
+           ),
+           size = 4) +
+  labs(
+    title = "Stage–Discharge Rating Curve: Below Site",
+    x = "Stage (m)",
+    y = expression(Discharge~(m^3/s))
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold")
+  )
+
+ggplot(paired_above, aes(x = STAGE, y = Q)) +
+  geom_point(size = 2, alpha = 0.8, color = "black") +
+  stat_smooth(
+    method = "nls",
+    formula = y ~ a * (x - h0)^b,
+    method.args = list(start = list(a = 1, h0 = 0, b = 1)),
+    se = FALSE,
+    color = "steelblue",
+    linewidth = 1.2
+  ) +
+  annotate("text",
+           x = min(paired_above$STAGE),
+           y = max(paired_above$Q),
+           hjust = 0,
+           vjust = 1,
+           label = paste0(
+             "a = ", round(coef_above["a"], 3), "\n",
+             "h0 = ", round(coef_above["h0"], 3), "\n",
+             "b = ", round(coef_above["b"], 3), "\n",
+             "R² = ", round(r2_above, 3)
+           ),
+           size = 4) +
+  labs(
+    title = "Stage–Discharge Rating Curve: Above Site",
+    x = "Stage (m)",
+    y = expression(Discharge~(m^3/s))
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold")
+  )
+```
+
+The following code fits the models to entire stage data record.
+
+```{r, echo=FALSE,message=FALSE, warning=FALSE}
+a_b  <- coef(rating_model_below)["a"]
+h0_b <- coef(rating_model_below)["h0"]
+b_b  <- coef(rating_model_below)["b"]
+
+a_a  <- coef(rating_model_above)["a"]
+h0_a <- coef(rating_model_above)["h0"]
+b_a  <- coef(rating_model_above)["b"]
+
+sensorstage_below <- sensorstage_below %>%
+  mutate(
+    Q  = a_b * (h_m - h0_b)^b_b,                  # discharge in m³/s
+   Q  = if_else(Q < 0, 0, Q),      # set negatives to zero
+    Q  = Q * 35.3147                    # convert to ft³/s
+  )
+
+sensorstage_above <- sensorstage_above %>%
+  mutate(
+    Q  = a_a * (h_m - h0_a)^b_a,                  # discharge in m³/s
+   Q  = if_else(Q < 0, 0, Q),      # set negatives to zero
+    Q  = Q * 35.3147                    # convert to ft³/s
+  )
+
+
+```
+
+Plot Data with Modelled Fit
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+ggplot(sensorstage_below, aes(x = h_m, y = Q)) +
+  geom_point(size = 2, alpha = 0.8, color = "black") +
+  stat_smooth(
+    method = "nls",
+    formula = y ~ a * (x - h0)^b,
+    method.args = list(start = list(a = 1, h0 = 0, b = 1)),
+    se = FALSE,
+    color = "steelblue",
+    linewidth = 1.2
+  ) +
+  annotate("text",
+           x = min(sensorstage_below$h_m),
+           y = max(sensorstage_below$Q),
+           hjust = 0,
+           vjust = 1,
+           label = paste0(
+             "a = ", round(coef_below["a"], 3), "\n",
+             "h0 = ", round(coef_below["h0"], 3), "\n",
+             "b = ", round(coef_below["b"], 3), "\n",
+             "R² = ", round(r2_below, 3)
+           ),
+           size = 4) +
+  labs(
+    title = "Stage–Discharge Rating Curve: Below Site",
+    x = "Sensor Stage (m)",
+    y = expression(Discharge~(m^3/s))
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold")
+  )
+
+# ---- Plot: ABOVE site ----
+ggplot(sensorstage_above, aes(x = h_m, y = Q)) +
+  geom_point(size = 2, alpha = 0.8, color = "black") +
+  stat_smooth(
+    method = "nls",
+    formula = y ~ a * (x - h0)^b,
+    method.args = list(start = list(a = 1, h0 = 0, b = 1)),
+    se = FALSE,
+    color = "steelblue",
+    linewidth = 1.2
+  ) +
+  annotate("text",
+           x = min(sensorstage_above$h_m),
+           y = max(sensorstage_above$Q),
+           hjust = 0,
+           vjust = 1,
+           label = paste0(
+             "a = ", round(coef_above["a"], 3), "\n",
+             "h0 = ", round(coef_above["h0"], 3), "\n",
+             "b = ", round(coef_above["b"], 3), "\n",
+             "R² = ", round(r2_above, 3)
+           ),
+           size = 4) +
+  labs(
+    title = "Stage–Discharge Rating Curve: Above Site",
+    x = "Sensor Stage (m)",
+    y = expression(Discharge~(m^3/s))
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold")
+  )
+```
+
+Plot Continuous Discharge and export as CSV Files
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+ggplot(sensorstage_below, aes(x = DT, y = Q)) +
+  geom_line(linewidth = 1.1, color = "black") +
+  stat_smooth(
+    method = "nls",
+    formula = y ~ a * (x - h0)^b,
+    method.args = list(start = list(a = 1, h0 = 0, b = 1)),
+    se = FALSE,
+    color = "steelblue",
+    linewidth = 1.2
+  ) +
+  labs(
+    title = "Continuous Discharge Time Series: Below Site",
+    x = "Date",
+    y = expression(Discharge~(m^3/s))
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold")
+  )
+
+write_csv(sensorstage_below, "Discharge/KAUF_BELOW_CONTINOUS_DISCHARGE.csv")
+
+```
+
+The following code brings in the chemistry data, extrpolates values along the continuous discharge data, calculates fluxes, and finally calculates loads.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+below_discharge <- sensorstage_below 
+above_discharge <- sensorstage_above
+
+streamchem_below <- read_csv("Chemistry/waterchem_masterfile.csv") %>%
+  mutate(Date = as.POSIXct(mdy(Date), tz = "UTC")) %>%
+  filter(Date >= as.POSIXct("2025-01-01", tz = "UTC")) %>% 
+  rename(SiteID = SIteID) %>% 
+  rename(DT = Date) %>% 
+  filter(Site == "KAUF")%>%
+  filter(SiteID == "Below")%>%
+  filter(SampleType == "NORM")
+
+streamchem_above <- read_csv("Chemistry/waterchem_masterfile.csv") %>%
+  mutate(Date = as.POSIXct(mdy(Date), tz = "UTC")) %>%
+  filter(Date >= as.POSIXct("2025-01-01", tz = "UTC")) %>% 
+  rename(SiteID = SIteID) %>% 
+  rename(DT = Date) %>% 
+  filter(Site == "KAUF")%>%
+  filter(SiteID == "Above")%>%
+  filter(SampleType == "NORM")
+
+merged_below <- full_join(below_discharge, streamchem_below, by = "DT") %>%
+  arrange(DT)
+
+merged_above <- full_join(above_discharge, streamchem_above, by = "DT") %>%
+  arrange(DT)
+
+fill_nearest <- function(x) {
+  if (all(is.na(x))) return(x)
+  
+  if (is.numeric(x)) {
+    idx <- seq_along(x)
+    x_filled <- na.approx(
+      x,
+      x      = idx,
+      method = "linear",  # stepwise, not linear
+      rule   = 2,           # extend endpoints
+     # f      = 0.5,         # split at midpoints = nearest neighbor
+      na.rm  = FALSE
+    )
+    return(x_filled)
+  }
+  
+  x_filled <- na.locf(x, na.rm = FALSE)
+  x_filled <- na.locf(x_filled, fromLast = TRUE, na.rm = FALSE)
+  return(x_filled)
+}
+
+#Apply to all columns
+below_filled <- merged_below %>%
+  mutate(across(everything(), fill_nearest))
+above_filled <- merged_above %>%
+  mutate(across(everything(), fill_nearest))
+
+write_csv(below_filled, "Chemistry/KAUF_BELOW_discharge_chem.csv")
+write_csv(above_filled, "Chemistry/KAUF_ABOVE_discharge_chem.csv")
+
+
+combined <- rbind(below_filled, above_filled) %>%
+  arrange(DT)
+
+combinedstacked<- combined%>%
+  select("DT", "SiteID", "DOC","DTN","pH","ANC", "SC", "Na","NH4","K", "Mg", "Ca","F", "Cl", "NO3", "PO4","SO4", "Q") %>%
+  pivot_longer(-c("DT","SiteID")) %>%
+  pivot_wider(names_from = "SiteID", values_from = "value")%>%
+  mutate(diff = Above - Below)
+
+Q<-combinedstacked%>%
+  filter(name == "Q")%>%
+  select(DT, Q_Above = Above, Q_Below = Below, Q_Diff = diff)
+
+finalDT<-combinedstacked%>%
+  filter(name!="Q")%>%
+  full_join(.,Q, by = "DT")
+
+fluxes<-finalDT%>%
+  mutate(Q_Above_ls = Q_Above * 28.3168466)%>%
+  mutate(Q_Below_ls = Q_Below * 28.3168466)%>%
+  mutate(Q_Diff_ls = Q_Diff * 28.3168466)%>%
+  mutate(Above_mgs = Q_Above_ls * Above)%>%
+  mutate(Below_mgs = Q_Below_ls * Below)%>%
+  mutate(diff_mgs = Q_Diff_ls* diff)
+
+write_csv(finalDT, "Chemistry/KAUF_Fluxes.csv")
+
+loads<-fluxes%>%
+  select("DT","name","Above_mgs","Below_mgs","diff_mgs") %>%
+  arrange(name, DT)%>% 
+mutate(
+    DT = ymd_hms(DT),                       # ensure DT is POSIXct
+    dt_secs = as.numeric(DT - lag(DT), units = "secs")
+  )%>%
+  mutate(Above_ton = (Above_mgs * dt_secs)/1000000)%>%
+  mutate(Below_ton = (Below_mgs * dt_secs)/1000000)%>%
+  mutate(Diff_ton = (diff_mgs * dt_secs)/1000000)%>%
+  select("DT","name","Above_ton","Below_ton")%>%
+  mutate(Diff_ton = Above_ton - Below_ton)
+
+
+write_csv(loads,"Chemistry/KAUF_Loads.csv")
+
+```
+
+Analysis of discharge differences between the upstream and downstream sites reveals clear lag times in peak flow during storm events. Four major storms show this pattern: on 7/3 the downstream peak lagged by three hours, on 8/24 by one hour and fifteen minutes, on 8/27 by thirty minutes, and on 9/17 by one hour and fifteen minutes. For comparison, under a flow of 10 cfs, water traveling solely within the main channel would move between the two sites in roughly two minutes and fifteen seconds.
+
+These longer lag times demonstrate that the restored wetland and floodplain are effectively storing and slowly releasing stormwater. Instead of moving rapidly through the channel, stormwater is diverted onto the floodplain where it infiltrates, spreads, and moves more gradually through the system.
+
+For water providers, this attenuation is important: it reduces the sharp “flash” of storm-driven runoff, dampens peak flows, and can lower the transport of sediment and contaminants during high-intensity events. A more connected and functioning floodplain helps stabilize downstream hydrology, supporting more predictable and manageable source-water conditions during summer storms.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+finalDT %>%
+  filter(DT > as.Date("2025-06-01")) %>%
+  ggplot(aes(x = DT, y = Q_Diff)) +
+  geom_line(color = "steelblue", linewidth = 1) +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Kaufman Creek Discharge (Abv – Blw)",
+    x = "Date",
+    y = "ΔQ (cfs)"
+  ) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+
+```
+
+
+Comparing conditions above and below the meadow, as well as the difference between the two sites, shows that spring snowmelt generates the greatest biogeochemical loading. During this period, elevated flows mobilize sediment and nutrients, creating larger discrepancies between upstream inputs and downstream exports. By early July, however, loading patterns above and below the meadow converge, indicating that the system stabilizes as snowmelt subsides and baseflow conditions return.
+
+For water-quality managers, this seasonal pattern suggests two actionable strategies:
+
+Prioritize monitoring during spring runoff, when the largest biogeochemical pulses occur and treatment demands may increase.
+
+Use the post-snowmelt convergence period to assess restoration performance, because stabilized summer conditions better reflect how the meadow processes nutrients and organic carbon under typical flow regimes.
+
+Targeting sampling and operational adjustments around these seasonal dynamics can help water providers anticipate treatment needs and better manage source-water variability.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+# Reshape for plotting
+plot_data <- loads %>%
+  filter(name %in% c("Ca","Cl","DOC","DTN","K","Mg","Na","NH4","NO3","PO4","SO4")) %>%
+  pivot_longer(
+    cols = c(Above_ton, Below_ton),
+    names_to = "Position",
+    values_to = "Load_ton"
+  )
+
+# Create a separate plot for each variable in name
+plots <- plot_data %>%
+  group_split(name) %>%
+  map(~ {
+    ggplot(.x, aes(x = DT, y = Load_ton, color = Position)) +
+      geom_line(linewidth = 1) +
+      theme_minimal(base_size = 14) +
+      scale_color_manual(values = c("Above_ton" = "steelblue", "Below_ton" = "firebrick")) +
+      labs(
+        title = paste("Loads Over Time:", unique(.x$name)),
+        x = "Date",
+        y = "Load (tons)",
+        color = "Location"
+      ) +
+      theme(
+        plot.title = element_text(face = "bold"),
+        axis.text.x = element_text(angle = 45, hjust = 1)
+      )
+  })
+
+# 🔹 Print each plot so they appear in the knitted document
+for (p in plots) {
+  print(p)
+}
+
+```
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+diff_plots <- plot_data %>%
+  group_split(name) %>%
+  map(~ {
+    ggplot(.x, aes(x = DT, y = Diff_ton)) +
+      geom_line(linewidth = 1) +
+      theme_minimal(base_size = 14) +
+      labs(
+        title = paste("Seasonal Loadings:", unique(.x$name)),
+        x = "Date",
+        y = "Δ Load (tons)"
+      ) +
+      theme(
+        plot.title = element_text(face = "bold"),
+        axis.text.x = element_text(angle = 45, hjust = 1)
+      )
+  })
+for (p in diff_plots) {
+  print(p)
+}
+
+```
+
+
+Using the load calculations above, we estimated total seasonal (May–October) imports and exports for each analyte in the restored meadow reach. Overall, the first year of restoration shows a mixed pattern driven largely by early-channel adjustment and increased wetland–floodplain connectivity.
+
+Dominant cations (Na, K, Mg, Ca) exhibited slight increases in export downstream of the meadow. This likely reflects short-term “settling” and realignment of the new channel and side‐channel network, during which mineral sediments are mobilized and transported. Sodium showed the highest export at 148 tons, while K, Mg, and Ca each exported between 25–150 tons.
+
+Anions generally showed the opposite trend. Chloride experienced a modest export (25 tons), but sulfate showed strong retention, with an estimated 1,015 tons absorbed within the meadow. Critically for water providers, dissolved organic carbon (DOC) and nitrate were also strongly retained, with 421 tons of DOC and 81 tons of nitrate captured within the meadow system.
+
+From a water-supply standpoint, these results suggest that although some initial mineral sediment–associated ions may be flushed during the first year of channel stabilization, the restored wetland is already functioning as an effective biogeochemical filter. Increased floodplain connectivity appears to enhance carbon and nitrogen uptake, reducing downstream transport of DOC and nitrate—both of which are key to maintaining drinking-water quality and reducing treatment burdens.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+summed_loads <- loads %>%
+  filter(name %in% c("Ca","Cl","DOC","DTN","K","Mg","Na","NH4","NO3","PO4","SO4")) %>%
+  group_by(name) %>%
+  summarise(across(where(is.numeric), sum, na.rm = TRUE)) %>%
+  ungroup()
+
+
+summed_loads %>%
+  kable(
+    format = "html",
+    caption = "Summary of Loads by Constituent",
+    digits = 3
+  ) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE,
+    position = "center"
+  )
+
+write_csv(summed_loads, "Chemistry/KAUF_LOADS_Summary.csv")
+```
+
+In summary, the first year of monitoring at the Kaufman Creek restoration site demonstrates that process-based restoration has begun to influence post-fire hydrology and water quality in ways that are directly relevant to downstream water providers. The restored floodplain is already attenuating storm flows, slowing runoff, and enhancing retention of key nutrients such as dissolved organic carbon and nitrate, even as some mineral-associated ions continue to be mobilized during early channel adjustment and spring snowmelt. These findings suggest that PBR structures hold promise for mitigating post-fire water-quality risks, but they also highlight the complexity of recovery processes following large, high-severity wildfires. Because both hydrologic and biogeochemical responses are likely to evolve over multiple years as vegetation regrows, sediment redistributes, and floodplain–channel connections mature, continued long-term monitoring is essential. Additional years of data will allow land managers and water providers to more confidently evaluate the effectiveness of these restoration measures, refine treatment and source-water planning, and improve the design and deployment of future PBR projects across fire-affected watersheds.
